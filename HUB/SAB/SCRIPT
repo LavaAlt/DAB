@@ -1,0 +1,183 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local root = character:WaitForChild("HumanoidRootPart")
+
+local flying = false
+local flySpeed = 60
+local bv, bg
+local autoBuy = false
+local invisible = false
+local blueCube
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = player:WaitForChild("PlayerGui")
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 240, 0, 220)
+MainFrame.Position = UDim2.new(0.5, -120, 0, 80)
+MainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
+MainFrame.BackgroundTransparency = 0.18
+MainFrame.Active = true
+MainFrame.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 16)
+UICorner.Parent = MainFrame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 35)
+Title.BackgroundTransparency = 1
+Title.Text = "DAB HUB"
+Title.TextColor3 = Color3.fromRGB(255, 90, 90)
+Title.TextScaled = true
+Title.Font = Enum.Font.GothamBold
+Title.Parent = MainFrame
+
+-- Draggable
+local dragging = false
+local dragStart, startPos
+
+Title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = MainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+local function CreateButton(text, posY, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.92, 0, 0, 36)
+    btn.Position = UDim2.new(0.04, 0, 0, posY)
+    btn.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextScaled = true
+    btn.Font = Enum.Font.GothamSemibold
+    btn.Parent = MainFrame
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 12)
+    corner.Parent = btn
+    btn.MouseButton1Click:Connect(callback)
+end
+
+CreateButton("Toggle Fly (F)", 42, function()
+    flying = not flying
+    if flying then
+        bv = Instance.new("BodyVelocity")
+        bv.MaxForce = Vector3.new(40000, 40000, 40000)
+        bv.Velocity = Vector3.new()
+        bv.Parent = root
+        bg = Instance.new("BodyGyro")
+        bg.MaxTorque = Vector3.new(40000, 40000, 40000)
+        bg.P = 15000
+        bg.Parent = root
+    else
+        if bv then bv:Destroy() end
+        if bg then bg:Destroy() end
+    end
+end)
+
+CreateButton("Auto Buy (ON/OFF)", 82, function()
+    autoBuy = not autoBuy
+end)
+
+CreateButton("Invisible (ON/OFF)", 122, function()
+    invisible = not invisible
+    if invisible then
+        for _, v in ipairs(character:GetDescendants()) do
+            if v:IsA("BasePart") and v.Name \~= "HumanoidRootPart" then v.Transparency = 1
+            elseif v:IsA("Decal") or v:IsA("Texture") then v.Transparency = 1 end
+        end
+        if not blueCube then
+            blueCube = Instance.new("Part")
+            blueCube.Size = Vector3.new(3.5, 3.5, 3.5)
+            blueCube.Color = Color3.fromRGB(0, 120, 255)
+            blueCube.Material = Enum.Material.Neon
+            blueCube.Anchored = true
+            blueCube.CanCollide = false
+            blueCube.Transparency = 0.4
+            blueCube.Parent = workspace
+        end
+    else
+        for _, v in ipairs(character:GetDescendants()) do
+            if v:IsA("BasePart") then v.Transparency = 0
+            elseif v:IsA("Decal") or v:IsA("Texture") then v.Transparency = 0 end
+        end
+        if blueCube then blueCube:Destroy() blueCube = nil end
+    end
+end)
+
+CreateButton("ReJoin", 162, function()
+    TeleportService:Teleport(game.PlaceId, player)
+end)
+
+RunService.RenderStepped:Connect(function()
+    if not flying or not bv or not bg then return end
+    local camera = workspace.CurrentCamera
+    local move = Vector3.new()
+    if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += camera.CFrame.LookVector end
+    if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= camera.CFrame.LookVector end
+    if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= camera.CFrame.RightVector end
+    if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += camera.CFrame.RightVector end
+    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.new(0,1,0) end
+    if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.new(0,1,0) end
+    if character:FindFirstChild("Humanoid") then
+        move += camera.CFrame:VectorToWorldSpace(character.Humanoid.MoveDirection)
+    end
+    if move.Magnitude > 0 then move = move.Unit end
+    bv.Velocity = move * flySpeed
+    bg.CFrame = camera.CFrame
+end)
+
+RunService.Heartbeat:Connect(function()
+    if root then
+        local vel = root.AssemblyLinearVelocity
+        if vel.Magnitude > 40 then
+            root.AssemblyLinearVelocity = vel * 0.22
+        end
+    end
+    if not autoBuy or not root then return end
+    local rootPos = root.Position
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("ProximityPrompt") then
+            local part = obj.Parent:FindFirstAncestorWhichIsA("BasePart") or obj.Parent
+            if part and part:IsA("BasePart") and (part.Position - rootPos).Magnitude < 55 then
+                obj.HoldDuration = 0
+                obj.RequiresLineOfSight = false
+                obj.MaxActivationDistance = 120
+                obj:InputHoldBegin()
+                task.wait(0.035)
+                obj:InputHoldEnd()
+            end
+        end
+    end
+    if invisible and blueCube and root then
+        blueCube.Position = root.Position + Vector3.new(0, 4.5, 0)
+    end
+end)
+
+player.CharacterAdded:Connect(function(newChar)
+    character = newChar
+    root = newChar:WaitForChild("HumanoidRootPart")
+    if invisible then 
+        invisible = false 
+        if blueCube then blueCube:Destroy() blueCube = nil end
+    end
+end)
